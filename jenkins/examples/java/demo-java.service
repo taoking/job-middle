@@ -1,0 +1,15 @@
+[Unit]
+Description=Demo Java Service
+After=network.target
+
+[Service]
+User=deploy
+WorkingDirectory=/opt/demo-java/current
+EnvironmentFile=/opt/demo-java/shared/demo-java.env
+ExecStart=/usr/bin/java $JAVA_OPTS -jar /opt/demo-java/current/app.jar
+SuccessExitStatus=143
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

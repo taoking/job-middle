@@ -1,0 +1,57 @@
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        APP_NAME = 'demo-go'
+        DEPLOY_HOST = '192.168.10.41'
+        DEPLOY_USER = 'deploy'
+        DEPLOY_ROOT = '/opt/demo-go'
+        SERVICE_NAME = 'demo-go'
+        GOOS = 'linux'
+        GOARCH = 'amd64'
+        HEALTHCHECK_URL = 'http://127.0.0.1:8080/health'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Test') {
+            steps {
+                sh 'go test ./...'
+            }
+        }
+
+        stage('Build') {
+            steps {
+                sh '''
+                rm -rf build
+                mkdir -p build
+                CGO_ENABLED=0 GOOS=${GOOS} GOARCH=${GOARCH} \
+                  go build -trimpath -ldflags="-s -w" \
+                  -o build/demo-go ./cmd/server
+                '''
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                sshagent(credentials: ['deploy-ssh-key']) {
+                    sh '''
+                    export RELEASE_ID="${BUILD_NUMBER}"
+                    export BIN_FILE="build/demo-go"
+                    bash jenkins/examples/go/deploy.sh
+                    '''
+                }
+            }
+        }
+    }
+}

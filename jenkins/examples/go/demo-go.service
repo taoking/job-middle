@@ -1,0 +1,14 @@
+[Unit]
+Description=Demo Go Service
+After=network.target
+
+[Service]
+User=deploy
+WorkingDirectory=/opt/demo-go/current
+EnvironmentFile=/opt/demo-go/shared/demo-go.env
+ExecStart=/opt/demo-go/current/demo-go
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

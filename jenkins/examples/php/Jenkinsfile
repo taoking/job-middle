@@ -1,0 +1,72 @@
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        APP_NAME = 'demo-php'
+        DEPLOY_HOST = '192.168.10.21'
+        DEPLOY_USER = 'deploy'
+        DEPLOY_ROOT = '/var/www/demo-php'
+        PHP_FPM_SERVICE = 'php8.2-fpm'
+        NGINX_SERVICE = 'nginx'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Install Dependencies') {
+            steps {
+                sh 'composer install --no-interaction --prefer-dist --no-dev --optimize-autoloader'
+            }
+        }
+
+        stage('Test') {
+            steps {
+                sh '''
+                if [ -f artisan ]; then
+                  php artisan test
+                elif [ -x vendor/bin/phpunit ]; then
+                  vendor/bin/phpunit
+                else
+                  echo "No automated test entry found, skip."
+                fi
+                '''
+            }
+        }
+
+        stage('Package') {
+            steps {
+                sh '''
+                rm -rf build
+                mkdir -p build/release
+                rsync -a \
+                  --exclude=".git" \
+                  --exclude="build" \
+                  --exclude="node_modules" \
+                  ./ build/release/
+                tar -czf build/php-release.tgz -C build/release .
+                '''
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                sshagent(credentials: ['deploy-ssh-key']) {
+                    sh '''
+                    export RELEASE_ID="$(date +%Y%m%d%H%M%S)"
+                    export TAR_FILE="build/php-release.tgz"
+                    bash jenkins/examples/php/deploy.sh
+                    '''
+                }
+            }
+        }
+    }
+}

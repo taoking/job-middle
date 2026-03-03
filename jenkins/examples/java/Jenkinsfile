@@ -1,0 +1,59 @@
+pipeline {
+    agent any
+
+    tools {
+        jdk 'jdk21'
+        maven 'maven3'
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        APP_NAME = 'demo-java'
+        DEPLOY_HOST = '192.168.10.31'
+        DEPLOY_USER = 'deploy'
+        DEPLOY_ROOT = '/opt/demo-java'
+        SERVICE_NAME = 'demo-java'
+        HEALTHCHECK_URL = 'http://127.0.0.1:8080/actuator/health'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build & Test') {
+            steps {
+                sh 'mvn -B clean test package'
+            }
+        }
+
+        stage('Prepare Artifact') {
+            steps {
+                sh '''
+                rm -rf build
+                mkdir -p build
+                JAR_FILE=$(find target -maxdepth 1 -name "*.jar" | head -n 1)
+                cp "$JAR_FILE" build/app.jar
+                '''
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                sshagent(credentials: ['deploy-ssh-key']) {
+                    sh '''
+                    export RELEASE_ID="${BUILD_NUMBER}"
+                    export JAR_FILE="build/app.jar"
+                    bash jenkins/examples/java/deploy.sh
+                    '''
+                }
+            }
+        }
+    }
+}
